@@ -6,7 +6,7 @@ from math import pi, sin, cos, acos, atan2, sqrt, fmod, exp
 
 from asyncio import Future
 
-from me133a_final_project.configuration import Task
+from me133a_final_project.configuration import Task, Configuration
 from rclpy.node import Node
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from geometry_msgs.msg import TransformStamped
@@ -112,18 +112,13 @@ class TrajectoryNode(Node):
         self.diff_arm_task = self.r_arm_task - self.l_arm_task
         self.mean_arm_task = (self.r_arm_task + self.l_arm_task) / 2
 
+        self.tasks = [self.diff_arm_task]
+
         # Define the matching initial joint/task positions.
-        self.q0 = np.radians(np.zeros(len(self.r_leg_joints)))
-        # self.p0 = np.array([0.0, 0.55, 1.0])
-        # self.R0 = Reye()
-        (self.p0, self.R0, _, _) = self.r_leg_chain.fkin(self.q0)
+        self.q0 = np.radians(np.zeros(len(self.all_joints)))
+        self.config = Configuration(self.tasks, self.q0)
+        self.task_p0 = self.config.ps
 
-        # Hold the desired task pose at the origin with zero linear and
-        # angular velocity.  Rd is a rotation matrix, so zero rotation is
-        # represented by the identity matrix.
-
-        self.qc = self.q0
-        self.qcdot = self.q0
         ##############################################################
         # Setup the logistics of the node:
         # Add publishers to send the joint and task commands.  Also
@@ -164,9 +159,9 @@ class TrajectoryNode(Node):
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
 
         # if self.t <= self.prep_time:
+        #     locked_hands_target = np.zeros((6,))
         #     locked_hands_objective = goto(self.t, self.prep_time, )
-
-        # if self.t > 11.0:
+        # else:
         #     self.future.set_result("Trajectory has ended")
         #     return
 
