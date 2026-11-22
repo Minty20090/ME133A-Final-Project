@@ -13,6 +13,11 @@ from utils.TransformHelpers import ep, eR, Rotn
 type Vec[Dim: int] = np.ndarray[tuple[Dim], np.dtype[np.float64]]
 type Mat[CoDim: int, Dim: int] = np.ndarray[tuple[CoDim, Dim], np.dtype[np.float64]]
 
+type ZeroDim = Literal[0]
+
+zero_vec = np.zeros((0,))
+zero_mat = np.zeros((0, 0))
+
 
 # Shape typing:
 #   QDim = configuration space dimension
@@ -34,28 +39,29 @@ class Task[QDim: int, PDim: int, RDim: int]:
         self.damping_gamma = damping_gamma
 
     @classmethod
-    def p_from_kin_chain(cls, kin_chain: KinematicChain, q: Vec[QDim]) -> \
-            tuple[Vec[PDim], Mat[RDim, RDim]]:
-        ptip, Rtip, _Jv, _Jw = kin_chain.fkin(q)
-        return ptip, Rtip
-
-    @classmethod
-    def jac_from_kin_chain(cls, kin_chain: KinematicChain, q: Vec[QDim]) -> \
-            tuple[Mat[PDim, QDim], Mat[RDim, QDim]]:
-        _ptip, _Rtip, Jv, Jw = kin_chain.fkin(q)
-        return Jv, Jw
-
-    @classmethod
-    def combined_err(cls, pd: Vec[PDim], rd: Mat[RDim, RDim], p: Vec[PDim], r: Mat[RDim, RDim]) -> \
-            tuple[Vec[PDim], Vec[RDim]]:
-        return ep(pd, p), eR(rd, r)
-
-    @classmethod
     def from_kin_chain(cls, kin_chain: KinematicChain):
-        return cls(
-            fkin=lambda q: cls.p_from_kin_chain(kin_chain, q),
-            jac_fun=lambda q: cls.jac_from_kin_chain(kin_chain, q),
-            err_fun=lambda pd, rd, p, r: cls.combined_err(pd, rd, p, r)
+        def fkin(q: Vec[QDim]) -> tuple[Vec[PDim], Mat[RDim, RDim]]:
+            ptip, Rtip, _Jv, _Jw = kin_chain.fkin(q)
+            return ptip, Rtip
+
+        def jac_fun(q: Vec[QDim]) -> tuple[Mat[PDim, QDim], Mat[RDim, QDim]]:
+            _ptip, _Rtip, Jv, Jw = kin_chain.fkin(q)
+            return Jv, Jw
+
+        def err_fun(pd: Vec[PDim], rd: Mat[RDim, RDim], p: Vec[PDim], r: Mat[RDim, RDim]) -> \
+                tuple[Vec[PDim], Vec[RDim]]:
+            return ep(pd, p), eR(rd, r)
+
+        return cls(fkin=fkin, jac_fun=jac_fun, err_fun=err_fun)
+
+    # ignore rotation
+    @property
+    def ignoring_r(self) -> Task[QDim, PDim, ZeroDim]:
+        eye = np.eye(3)
+        return Task(
+            fkin=lambda q: (self.fkin(q)[0], zero_mat),
+            jac_fun=lambda q: (self.jac_fun(q)[0], zero_mat),
+            err_fun=lambda pd, _rd, p, _r: (self.err_fun(pd, eye, p, eye)[0], zero_vec)
         )
 
     @staticmethod
@@ -105,6 +111,9 @@ class Task[QDim: int, PDim: int, RDim: int]:
             # ignore the sketchy math; we can pretend gamma is a distance, like in lecture
             damping_gamma=self.damping_gamma * scale
         )
+
+    def __truediv__(self, scale: float) -> Task[QDim, PDim, RDim]:
+        return self * (1 / scale)
 
     def stacked_jac(self, q: Vec[QDim]) -> Mat[Any, QDim]:
         return np.concat(*self.jac_fun(q))
@@ -164,5 +173,7 @@ class Configuration[QDim: int]:
     def ikin_step(self,
                   pds: list[tuple[Vec[Any], Mat[Any, Any]]],
                   vds: list[tuple[Vec[Any], Vec[Any]]],
-                  dt: float, e_step_scale: float = 20) -> None:
-        self.q += dt * self.invert_targets(pds, vds, e_step_scale)
+                  dt: float, e_step_scale: float = 20) -> Vec[QDim]:
+        vc = self.invert_targets(pds, vds, e_step_scale)
+        self.q += dt * vc
+        return vc

@@ -158,20 +158,24 @@ class TrajectoryNode(Node):
         ##############################################################
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
 
-        # if self.t <= self.prep_time:
-        #     locked_hands_target = np.zeros((6,))
-        #     locked_hands_objective = goto(self.t, self.prep_time, )
-        # else:
-        #     self.future.set_result("Trajectory has ended")
-        #     return
+        if self.t <= self.prep_time:
+            s, s_dot = goto(self.t, self.prep_time, 0, 1)
+            locked_hands_p = pinter(self.task_p0[0][0], np.zeros((3,)), s)
+            locked_hands_r = Rinter(self.task_p0[0][1], np.eye(3), s)
+            locked_hands_v = vinter(self.task_p0[0][0], np.zeros((3,)), s_dot)
+            locked_hands_w = winter(self.task_p0[0][1], np.eye(3), s_dot)
+
+            locked_hands_pd = (locked_hands_p, locked_hands_r)
+            locked_hands_vd = (locked_hands_v, locked_hands_w)
+
+            qcdot = self.config.ikin_step([locked_hands_pd], [locked_hands_vd], self.dt)
+        else:
+            self.future.set_result("Trajectory has ended")
+            return
 
         # temp zeros for all joints
-        qc = np.zeros(len(self.all_joints))
-        qcdot = np.zeros(len(self.all_joints))
-        pd = np.zeros(3)
-        Rd = Reye()
-        vd = np.zeros(3)
-        wd = np.zeros(3)
+        qc = self.config.q
+        # qcdot = np.zeros(len(self.all_joints))
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
@@ -184,16 +188,6 @@ class TrajectoryNode(Node):
             name=self.all_joints,  # CHANGE WHEN NOT ALL JOINTS
             position=qc.tolist(),
             velocity=qcdot.tolist()))
-        self.pubpose.publish(PoseStamped(
-            header=header,
-            pose=Pose_from_Rp(Rd, pd)))
-        self.pubtwist.publish(TwistStamped(
-            header=header,
-            twist=Twist_from_vw(vd, wd)))
-        self.tfbroad.sendTransform(TransformStamped(
-            header=header,
-            child_frame_id='desired',
-            transform=Transform_from_Rp(Rd, pd)))
 
 
 #
