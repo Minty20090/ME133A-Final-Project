@@ -2,7 +2,7 @@ import numpy as np
 
 from hw5code.KinematicChain import KinematicChain
 from me133a_final_project.tasks.task import Task
-from me133a_final_project.tasks import Vec, AnyArray, Mat, Mat4x4, CartProd
+from me133a_final_project.types import Vec, AnyArray, Mat, Mat4x4, CartProd
 from utils.TransformHelpers import T_from_Rp, p_from_T, R_from_T, ep, eR
 
 type PT = CartProd[*tuple[AnyArray, ...]]

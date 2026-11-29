@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from numbers import Real
 
 import numpy as np
 
-from me133a_final_project.tasks import AnyArray, Vec, Mat, CartProd
-from me133a_final_project.tasks.prod_task import ProdTask
+from me133a_final_project.types import AnyArray, Vec, Mat, CartProd
 
 
 # Shape typing:
@@ -53,7 +53,28 @@ class Task[QDim: int, PT: AnyArray, VDim: int](ABC):
     # Task on the cartesian product
     def __and__[OtherPT: AnyArray](self, other: Task[QDim, OtherPT, int]) -> \
             Task[QDim, CartProd[PT, OtherPT], int]:
+        from me133a_final_project.tasks.prod_task import ProdTask
         return ProdTask(
             self, other,
             damping_gamma=self.damping_gamma, e_step_scale=self.e_step_scale
         )
+
+    def __add__(self, other: Task[QDim, PT, VDim]) -> Task[QDim, PT, VDim]:
+        from me133a_final_project.tasks.linear_combination_task import LinearCombinationTask
+        return LinearCombinationTask((self, other), (1, 1))
+
+    def __sub__(self, other: Task[QDim, PT, VDim]) -> Task[QDim, PT, VDim]:
+        from me133a_final_project.tasks.linear_combination_task import LinearCombinationTask
+        return LinearCombinationTask((self, other), (1, -1))
+
+    def __neg__(self) -> Task[QDim, PT, VDim]:
+        from me133a_final_project.tasks.linear_combination_task import LinearCombinationTask
+        return LinearCombinationTask((self,), (-1,))
+
+    def __mul__(self, scale: Real) -> Task[QDim, PT, VDim]:
+        from me133a_final_project.tasks.linear_combination_task import LinearCombinationTask
+        return LinearCombinationTask((self,), (scale,))
+
+    def __truediv__(self, scale: Real) -> Task[QDim, PT, VDim]:
+        from me133a_final_project.tasks.linear_combination_task import LinearCombinationTask
+        return LinearCombinationTask((self,), (1 / scale,))

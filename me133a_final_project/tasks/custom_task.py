@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from me133a_final_project.tasks.task import Task
-from me133a_final_project.tasks import Vec, AnyArray, Mat
+from me133a_final_project.types import Vec, AnyArray, Mat
 
 
 class CustomTask[QDim: int, PT: AnyArray, VDim: int](Task[QDim, PT, VDim]):
