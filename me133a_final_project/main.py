@@ -6,7 +6,8 @@ from math import pi, sin, cos, acos, atan2, sqrt, fmod, exp
 
 from asyncio import Future
 
-from me133a_final_project.configuration import Task, Configuration
+from me133a_final_project.configuration import Configuration
+from me133a_final_project.tasks.task import Task
 from rclpy.node import Node
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from geometry_msgs.msg import TransformStamped
@@ -44,29 +45,6 @@ class TrajectoryNode(Node):
 
         # Define the list of joint names MATCHING THE JOINT NAMES IN THE URDF!
 
-        # to get rid of joint state publisher error
-        self.all_joints = [
-            "back_bkx", "back_bky", "back_bkz",
-            "l_arm_elx", "l_arm_ely", "l_arm_shx", "l_arm_shz",
-            "l_arm_wrx", "l_arm_wry", "l_arm_wry2",
-            "l_leg_akx", "l_leg_aky", "l_leg_hpx", "l_leg_hpy",
-            "l_leg_hpz", "l_leg_kny", "neck_ry",
-            "r_arm_elx", "r_arm_ely", "r_arm_shx", "r_arm_shz",
-            "r_arm_wrx", "r_arm_wry", "r_arm_wry2",
-            "r_leg_akx", "r_leg_aky", "r_leg_hpx", "r_leg_hpy",
-            "r_leg_hpz", "r_leg_kny",
-        ]
-        self.l_leg_joints = [
-            "l_leg_hpz",
-            "l_leg_hpx",
-            "l_leg_hpy",
-            "l_leg_kny",
-            "l_leg_aky",
-            "l_leg_akx",
-        ]
-        self.l_leg_chain = KinematicChain(self, "pelvis", "l_foot", self.l_leg_joints)
-        self.l_leg_task = Task.from_kin_chain(self.l_leg_chain)
-
         self.l_arm_joints = [
             "back_bkz",
             "back_bky",
@@ -79,8 +57,6 @@ class TrajectoryNode(Node):
             "l_arm_wrx",
             "l_arm_wry2",
         ]
-        self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
-        self.l_arm_task = Task.from_kin_chain(self.l_arm_chain)
 
         self.r_arm_joints = [
             "back_bkz",
@@ -94,8 +70,15 @@ class TrajectoryNode(Node):
             "r_arm_wrx",
             "r_arm_wry2",
         ]
-        self.r_arm_chain = KinematicChain(self, "pelvis", "sword", self.r_arm_joints)
-        self.r_arm_task = Task.from_kin_chain(self.r_arm_chain)
+
+        self.l_leg_joints = [
+            "l_leg_hpz",
+            "l_leg_hpx",
+            "l_leg_hpy",
+            "l_leg_kny",
+            "l_leg_aky",
+            "l_leg_akx",
+        ]
 
         self.r_leg_joints = [
             "r_leg_hpz",
@@ -105,8 +88,33 @@ class TrajectoryNode(Node):
             "r_leg_aky",
             "r_leg_akx",
         ]
+
+        self.all_joints = (
+                self.l_arm_joints + self.r_arm_joints + self.l_leg_joints + self.r_leg_joints +
+                ["back_bkx", "back_bky", "back_bkz"]
+        )
+
+        # joint_count = 0
+        self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
+        # self.l_arm_task = Task.from_kin_chain(self.l_arm_chain, slice(joint_count, (joint_count := joint_count + len(self.l_arm_joints))))
+        self.r_arm_chain = KinematicChain(self, "pelvis", "sword", self.r_arm_joints)
+        # self.r_arm_task = Task.from_kin_chain(self.l_arm_chain, slice(joint_count, (joint_count := joint_count + len(self.r_arm_joints))))
+        self.l_leg_chain = KinematicChain(self, "pelvis", "l_foot", self.l_leg_joints)
+        # self.l_leg_task = Task.from_kin_chain(self.l_leg_chain, slice(joint_count, (joint_count := joint_count + len(self.l_leg_joints))))
         self.r_leg_chain = KinematicChain(self, "pelvis", "r_foot", self.r_leg_joints)
-        self.r_leg_task = Task.from_kin_chain(self.r_leg_chain)
+        # self.r_leg_task = Task.from_kin_chain(self.r_leg_chain, slice(joint_count, (joint_count := joint_count + len(self.r_leg_joints))))
+
+        # self.all_joints = [
+        #     "back_bkx", "back_bky", "back_bkz",
+        #     "l_arm_elx", "l_arm_ely", "l_arm_shx", "l_arm_shz",
+        #     "l_arm_wrx", "l_arm_wry", "l_arm_wry2",
+        #     "l_leg_akx", "l_leg_aky", "l_leg_hpx", "l_leg_hpy",
+        #     "l_leg_hpz", "l_leg_kny", "neck_ry",
+        #     "r_arm_elx", "r_arm_ely", "r_arm_shx", "r_arm_shz",
+        #     "r_arm_wrx", "r_arm_wry", "r_arm_wry2",
+        #     "r_leg_akx", "r_leg_aky", "r_leg_hpx", "r_leg_hpy",
+        #     "r_leg_hpz", "r_leg_kny",
+        # ]
 
         # Derived tasks
         self.diff_arm_task = self.r_arm_task - self.l_arm_task
