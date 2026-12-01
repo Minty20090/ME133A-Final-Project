@@ -11,3 +11,6 @@ ros2 run robot_state_publisher robot_state_publisher atlas_v5.urdf
 
 
 ros2 run me133a_final_project main
+
+cd ~/robotws/data
+ros2 bag record -o <bag-name> /joint_states

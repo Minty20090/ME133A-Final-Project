@@ -126,6 +126,16 @@ class TrajectoryNode(Node):
         self.pubtwist = self.create_publisher(TwistStamped, '/twist', 10)
         self.tfbroad = tf2_ros.TransformBroadcaster(self)
 
+        self.tffruitbroad = tf2_ros.TransformBroadcaster(self)
+        self.fruits = ["apple", "orange", "watermelon"]
+        self.curr_fruit = None
+        self.curr_fruit_start = 0.0
+        self.fruit_start_pos = np.zeros(3)
+        self.fruit_velocity = np.zeros(3)
+        self.fruit_gravity = 9.81
+        self.fruit_pd = np.zeros(3)
+        self.fruit_Rd = Reye()
+
         # Wait for a connection to happen.  This isn't necessary, but
         # means we don't start until the rest of the system is ready.
         self.get_logger().info("Waiting for a /joint_states subscriber...")
@@ -141,6 +151,29 @@ class TrajectoryNode(Node):
         self.get_logger().info("Running with dt of %f seconds (%fHz)" %
                                (self.dt, 1 / self.dt))
 
+        self.spawn_fruit()
+
+    def spawn_fruit(self):
+        self.curr_fruit = np.random.choice(self.fruits)
+        self.fruit_start_pos = np.array([np.random.uniform(0, 2.0), np.random.uniform(-2, -0), np.random.uniform(-0.5, 0.5)])
+        self.fruit_velocity = np.array([np.random.uniform(-1.0, 1.0), np.random.uniform(2, 3), np.random.uniform(3, 5)]) 
+        self.curr_fruit_start = self.t
+
+    def update_fruit(self):
+        dt = self.t - self.curr_fruit_start
+        self.fruit_pd = self.fruit_start_pos + dt * self.fruit_velocity
+        self.fruit_pd[2] -= 0.5 * self.fruit_gravity * dt**2
+        if self.fruit_pd[2] < 0:
+            self.spawn_fruit()
+            return
+
+        yaw = dt
+        pitch = 2.0 * dt
+        roll = 3.0 * dt
+
+        self.fruit_Rd = Rotz(yaw) @ Roty(pitch) @ Rotx(roll)
+
+       
     # Shutdown
     def shutdown(self):
         # Destroy the timer, then shut down the node.
@@ -169,6 +202,9 @@ class TrajectoryNode(Node):
 
         qc = self.config.q
 
+        self.update_fruit()
+
+
         ##############################################################
         # Finish by publishing the data (joint and task commands).
         #  qc and qcdot = Joint Commands  as  /joint_states  to view/plot
@@ -180,6 +216,18 @@ class TrajectoryNode(Node):
             name=self.all_joints,  # CHANGE WHEN NOT ALL JOINTS
             position=qc.tolist(),
             velocity=qcdot.tolist()))
+
+        for fruit in self.fruits:
+            if fruit == self.curr_fruit:
+                target_pd = self.fruit_pd
+                target_Rd = self.fruit_Rd
+            else:
+                target_pd = np.array([0.0, 0.0, -10.0])
+                target_Rd = Reye()
+            self.tffruitbroad.sendTransform(TransformStamped(
+                header=header,
+                child_frame_id=fruit,
+                transform=Transform_from_Rp(target_Rd, target_pd)))
 
 
 #
