@@ -895,13 +895,13 @@
   <link name="apple">
     <visual>
       <geometry>
-        <sphere radius="0.2"/>
+        <sphere radius=".08"/>
       </geometry>
       <material name="red"/>
     </visual>
     <collision>
       <geometry>
-        <sphere radius=".2"/>
+        <sphere radius=".08"/>
       </geometry>
     </collision>
   </link>
@@ -914,13 +914,13 @@
   <link name="orange">
     <visual>
       <geometry>
-        <sphere radius=".2"/>
+        <sphere radius=".08"/>
       </geometry>
       <material name="orange"/>
     </visual>
     <collision>
       <geometry>
-        <sphere radius=".2"/>
+        <sphere radius=".08"/>
       </geometry>
     </collision>
   </link>
@@ -933,13 +933,13 @@
   <link name="watermelon">
     <visual>
       <geometry>
-        <sphere radius=".5"/>
+        <sphere radius=".15"/>
       </geometry>
       <material name="green"/>
     </visual>
     <collision>
       <geometry>
-        <sphere radius=".5"/>
+        <sphere radius=".15"/>
       </geometry>
     </collision>
   </link>
