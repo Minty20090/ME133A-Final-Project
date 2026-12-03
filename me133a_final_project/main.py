@@ -103,17 +103,17 @@ class TrajectoryNode(Node):
         ))
 
         self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
-        self.r_arm_chain = KinematicChain(self, "pelvis", "sword", self.r_arm_joints)
+        self.r_arm_chain = KinematicChain(self, "pelvis", "r_hand", self.r_arm_joints)
+        self.sword_chain = KinematicChain(self, "pelvis", "blade", self.r_arm_joints)
         self.l_leg_chain = KinematicChain(self, "pelvis", "l_foot", self.l_leg_joints)
         self.r_leg_chain = KinematicChain(self, "pelvis", "r_foot", self.r_leg_joints)
 
-        self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints)
-        self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints)
+        self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints, damping_gamma=0.06)
+        self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints, damping_gamma=0.06)
+        self.sword_task = KinChainPosTask(self.sword_chain, self.all_joints, damping_gamma=0.06)
 
         # Derived tasks
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
-        self.mean_arm_task = (self.l_arm_pos_task + self.r_arm_pos_task) / 2
-        self.sword_task = self.r_arm_pos_task
 
         # self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
         self.tasks: list[Task[int, AnyArray, int]] = [self.sword_task]
@@ -157,13 +157,13 @@ class TrajectoryNode(Node):
     def spawn_fruit(self):
         print("SPAWNING NEW FRUIT")
         fruit_type = np.random.choice(list(FruitType))
-        fruit_g = 2
+        fruit_g = 0.5
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(0, 1.0), np.random.uniform(-1, -0), 0.1])
+        fruit_p0 = np.array([np.random.uniform(0, 1.0), np.random.uniform(-1, -0), -0.5])
         fruit_v0 = np.array([
-            np.random.uniform(-.5, 2),
-            np.random.uniform(.5, 1),
-            np.random.uniform(5, 7) * (fruit_g / 9.81)])
+            np.random.uniform(-.5, 0.5),
+            np.random.uniform(-0.5, 0.5),
+            np.random.uniform(16, 18) * (fruit_g / 9.81)])
         self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0, g=fruit_g)
         fruit_flight_time = 1.25 * fruit_v0[2] / fruit_g
         print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
