@@ -18,7 +18,7 @@ class SplineTrajectory[PT: AnyArray, VDim: int, **P](Trajectory[PT, VDim]):
         super().__init__(t0)
 
     def compute(self, t: Real) -> tuple[PT, Vec[VDim]]:
-        return self.spline(t, self.duration, *self.args, **self.kwargs)
+        return self.spline(t - self.t0, self.duration, *self.args, **self.kwargs)
 
     @property
     def duration(self) -> Real:

@@ -14,7 +14,7 @@ class KinChainTransformTask[QDim: int](Task[QDim, Mat4x4, Literal[6]]):
                  damping_gamma: float = 0, e_step_scale: float = 20):
         self.kin_chain = kin_chain
         self.used_joints = np.array([
-            any(joint.name == name and joint.joint_type != JointType.FIXED
+            any(joint.name == name and joint.type != JointType.FIXED
                 for joint in self.kin_chain.chain)
             for name in all_joints
         ], dtype=bool)

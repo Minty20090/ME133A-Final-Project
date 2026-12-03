@@ -867,6 +867,18 @@
     <parent link="r_hand" />
     <child link="sword" />
   </joint>
+<!--  <joint name="blade" type="fixed">-->
+<!--    <parent link="r_hand_sword"/>-->
+<!--    <origin rpy="0 0 0" xyz="0 0 0.5"/>-->
+<!--  </joint>-->
+<!--  <link name="sword">-->
+<!--    <visual>-->
+<!--      <origin rpy="0 0 0" xyz="0 0 .5"/>-->
+<!--      <geometry>-->
+<!--        <cylinder radius="0.02" length="0.2"/>-->
+<!--      </geometry>-->
+<!--    </visual>-->
+<!--  </link>-->
   <joint name="world_to_pelvis" type="fixed">
     <parent link="world"/>
     <child link="pelvis"/>

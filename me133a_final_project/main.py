@@ -115,7 +115,8 @@ class TrajectoryNode(Node):
         self.mean_arm_task = (self.l_arm_pos_task + self.r_arm_pos_task) / 2
         self.sword_task = self.r_arm_pos_task
 
-        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
+        # self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
+        self.tasks: list[Task[int, AnyArray, int]] = [self.sword_task]
 
         # Define the matching initial joint/task positions.
         self.q0 = np.radians(np.zeros(len(self.all_joints)))
@@ -154,26 +155,29 @@ class TrajectoryNode(Node):
                                (self.dt, 1 / self.dt))
 
     def spawn_fruit(self):
+        print("SPAWNING NEW FRUIT")
         fruit_type = np.random.choice(list(FruitType))
+        fruit_g = 2
         fruit_t0 = self.t
         fruit_p0 = np.array([np.random.uniform(0, 1.0), np.random.uniform(-1, -0), 0.1])
         fruit_v0 = np.array([
             np.random.uniform(-.5, 2),
             np.random.uniform(.5, 1),
-            np.random.uniform(3, 5)])
-        self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0)
-        fruit_flight_time = 1.5 * self.fruit_velocity[2] / self.fruit_gravity
+            np.random.uniform(5, 7) * (fruit_g / 9.81)])
+        self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0, g=fruit_g)
+        fruit_flight_time = 1.25 * fruit_v0[2] / fruit_g
+        print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
             quadratic_pos_spline,
             *self.sword_trajectory.end,
             self.curr_fruit.p(self.t + fruit_flight_time)
         )
+        print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
 
     def update_fruit(self):
-        if self.sword_trajectory.tf >= self.t:
+        if self.sword_trajectory.tf <= self.t:
             self.spawn_fruit()
-
 
     # Shutdown
     def shutdown(self):
@@ -192,36 +196,18 @@ class TrajectoryNode(Node):
 
         self.update_fruit()
 
-        if self.t <= self.prep_time:
-            locked_hands_pd, locked_hands_vd = goto(
-                self.t, self.prep_time,
-                self.task_p0[0], np.zeros((3,))
-            )
+        locked_hands_target = goto(
+            self.t, self.prep_time,
+            self.task_p0[0], np.zeros((3,))
+        ) if self.t <= self.prep_time else (np.zeros((3,)), np.zeros((3,)))
 
-            self.qc_dot = self.config.ikin_step([locked_hands_pd], [locked_hands_vd], self.dt)
-        elif self.t <= self.fruit_time:
-            if self.grip_target is None:
-                self.grip_target = self.diff_arm_task.fkin(self.config.q)
-
-            # adjust the projected fruitposition to be the target for the wrist by
-            # subtracting the vector to from the wrist to sword tip
-            wrist_to_tip = self.intercept_Rd @ np.array([0, 0, 0.5])
-            wrist_pd = self.intercept_pos - wrist_to_tip
-
-            dt = self.t - self.curr_fruit_start
-            hit_fruit_pd, hit_fruit_vd = goto(
-                dt, self.intercept_time,
-                self.robot_starting_pos, wrist_pd
-            )
-            # ikin to head to position
-            self.qc_dot = self.config.ikin_step([
-                (self.grip_target, np.zeros(3)),
-                (hit_fruit_pd, hit_fruit_vd)
-            ], self.dt)
-
-        else:
-            self.future.set_result("Trajectory has ended")
-            return
+        # self.qc_dot = self.config.ikin_step([
+        #     locked_hands_target,
+        #     self.sword_trajectory
+        # ], self.t, self.dt)
+        self.qc_dot = self.config.ikin_step([
+            self.sword_trajectory
+        ], self.t, self.dt)
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
@@ -235,16 +221,15 @@ class TrajectoryNode(Node):
             position=self.config.q.tolist(),
             velocity=self.qc_dot.tolist()))
 
-        for fruit in self.fruits:
-            if fruit == self.curr_fruit:
-                target_pd = self.fruit_pd
-                target_Rd = self.fruit_Rd
+        for fruit_type in FruitType:  # TODO: update once we have multiple fruits
+            target_Rd = np.eye(3)
+            if self.curr_fruit is not None and fruit_type == self.curr_fruit.fruit_type:
+                target_pd = self.curr_fruit.p(self.t)
             else:
                 target_pd = np.array([0.0, 0.0, -10.0])
-                target_Rd = Reye()
             self.tffruitbroad.sendTransform(TransformStamped(
                 header=header,
-                child_frame_id=fruit,
+                child_frame_id=fruit_type,
                 transform=Transform_from_Rp(target_Rd, target_pd)))
 
 
