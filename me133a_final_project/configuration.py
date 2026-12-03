@@ -4,8 +4,11 @@ import numpy as np
 
 from typing import Any, cast
 
+from me133a_final_project.trajectories.trajectory import Trajectory
 from me133a_final_project.types import Vec, AnyArray, Mat
 from me133a_final_project.tasks.task import Task
+
+type TargetLike = tuple[AnyArray, Vec[int]] | Trajectory[AnyArray, int]
 
 
 # Shape typing: QDim = configuration space dimension
@@ -24,10 +27,11 @@ class Configuration[QDim: int]:
         return [task.fkin(self.q) for task in self.tasks]
 
     # optimal q_dot from target p_dot s
-    def invert_targets(self, pds: list[Any], vds: list[Vec[int]]) -> Vec[QDim]:
+    def invert_targets(self, targets: list[TargetLike], t: float) -> Vec[QDim]:
         eye: Mat[QDim, QDim] = cast(Mat[QDim, QDim], np.eye(self.q_dim))
         q_dot: Vec[QDim] = np.zeros((self.q_dim,))
-        for task, pd, vd in reversed(list(zip(self.tasks, pds, vds))):
+        for task, target in reversed(list(zip(self.tasks, targets))):
+            pd, vd = target.compute(t) if isinstance(target, Trajectory) else target
             pc: AnyArray = task.fkin(self.q)
             err: Vec[int] = task.err_fun(pd, pc)
             vd_adjusted: Vec[int] = vd + task.e_step_scale * err
@@ -37,7 +41,7 @@ class Configuration[QDim: int]:
         return q_dot
 
     # In place inverse kinematics step
-    def ikin_step(self, pds: list[AnyArray], vds: list[Vec[int]], dt: float) -> Vec[QDim]:
-        q_dot = self.invert_targets(pds, vds)
+    def ikin_step(self, targets: list[TargetLike], t: float, dt: float) -> Vec[QDim]:
+        q_dot = self.invert_targets(targets, t)
         self.q += dt * q_dot
         return q_dot

@@ -9,7 +9,11 @@ from math import pi, sin, cos, acos, atan2, sqrt, fmod, exp
 from asyncio import Future
 
 from me133a_final_project.configuration import Configuration
+from me133a_final_project.fruit import FruitType, Fruit
 from me133a_final_project.tasks.kin_chain_pos_task import KinChainPosTask
+from me133a_final_project.trajectories import quadratic_pos_spline
+from me133a_final_project.trajectories.const_trajectory import ConstTrajectory
+from me133a_final_project.trajectories.spline_trajectory import SplineTrajectory
 from me133a_final_project.types import AnyArray
 from me133a_final_project.tasks.task import Task
 from rclpy.node import Node
@@ -94,8 +98,8 @@ class TrajectoryNode(Node):
         ]
 
         self.all_joints = list(dict.fromkeys(
-                self.l_arm_joints + self.r_arm_joints + self.l_leg_joints + self.r_leg_joints +
-                ["back_bkx", "back_bky", "back_bkz"]
+            self.l_arm_joints + self.r_arm_joints + self.l_leg_joints + self.r_leg_joints +
+            ["back_bkx", "back_bky", "back_bkz"]
         ))
 
         self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
@@ -109,13 +113,17 @@ class TrajectoryNode(Node):
         # Derived tasks
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
         self.mean_arm_task = (self.l_arm_pos_task + self.r_arm_pos_task) / 2
+        self.sword_task = self.r_arm_pos_task
 
-        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.r_arm_pos_task]
+        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
 
         # Define the matching initial joint/task positions.
         self.q0 = np.radians(np.zeros(len(self.all_joints)))
         self.config = Configuration(self.tasks, self.q0)
+        self.qc_dot = np.array([0, 0, 0])
         self.task_p0 = self.config.ps
+        self.sword_trajectory = ConstTrajectory(
+            0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
 
         ##############################################################
         # Setup the logistics of the node:
@@ -127,23 +135,8 @@ class TrajectoryNode(Node):
         self.tfbroad = tf2_ros.TransformBroadcaster(self)
 
         self.tffruitbroad = tf2_ros.TransformBroadcaster(self)
-        self.fruits = ["apple", "orange", "watermelon"]
         self.curr_fruit = None
-        self.curr_fruit_start = 0.0
-        self.fruit_start_pos = np.zeros(3)
-        self.fruit_velocity = np.zeros(3)
-        self.fruit_gravity = 9.81
-        self.fruit_pd = np.zeros(3)
-        self.fruit_Rd = Reye()
-        self.fruit_time = 60
-        self.fruit_flight_time = 5
-
-        self.intercept_pos = None
-        self.intercept_Rd = None
-        self.intercept_time = None
-        
-        self.grip_target = None
-        self.robot_starting_pos = None
+        self.fruit_trajectory = None
 
         # Wait for a connection to happen.  This isn't necessary, but
         # means we don't start until the rest of the system is ready.
@@ -160,40 +153,26 @@ class TrajectoryNode(Node):
         self.get_logger().info("Running with dt of %f seconds (%fHz)" %
                                (self.dt, 1 / self.dt))
 
-        self.spawn_fruit()
-
     def spawn_fruit(self):
-        self.curr_fruit = np.random.choice(self.fruits)
-        self.fruit_start_pos = np.array([np.random.uniform(0, 1.0), np.random.uniform(-1, -0), 0.1])
-        self.fruit_velocity = np.array([np.random.uniform(-.5, 2), np.random.uniform(.5, 1), np.random.uniform(3, 5)]) 
-        self.fruit_flight_time = 2 * self.fruit_velocity[2] / self.fruit_gravity 
-        self.curr_fruit_start = self.t
-
-        # find intercept point
-        self.intercept_time = self.fruit_flight_time * 0.75
-        self.intercept_pos = self.fruit_start_pos + self.intercept_time * self.fruit_velocity
-        self.intercept_pos[2] -= 0.5 * self.fruit_gravity * self.intercept_time**2
-
-        yaw = self.intercept_time
-        pitch = 2.0 * self.intercept_time
-        roll = 3.0 * self.intercept_time
-        self.intercept_Rd = Rotz(yaw) @ Roty(pitch) @ Rotx(roll)
-
-        self.robot_starting_pos = self.r_arm_pos_task.fkin(self.config.q)
+        fruit_type = np.random.choice(list(FruitType))
+        fruit_t0 = self.t
+        fruit_p0 = np.array([np.random.uniform(0, 1.0), np.random.uniform(-1, -0), 0.1])
+        fruit_v0 = np.array([
+            np.random.uniform(-.5, 2),
+            np.random.uniform(.5, 1),
+            np.random.uniform(3, 5)])
+        self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0)
+        fruit_flight_time = 1.5 * self.fruit_velocity[2] / self.fruit_gravity
+        self.sword_trajectory = SplineTrajectory(
+            self.t, fruit_flight_time,
+            quadratic_pos_spline,
+            *self.sword_trajectory.end,
+            self.curr_fruit.p(self.t + fruit_flight_time)
+        )
 
     def update_fruit(self):
-        dt = self.t - self.curr_fruit_start
-        self.fruit_pd = self.fruit_start_pos + dt * self.fruit_velocity
-        self.fruit_pd[2] -= 0.5 * self.fruit_gravity * dt**2
-        if self.fruit_pd[2] < 0:
+        if self.sword_trajectory.tf >= self.t:
             self.spawn_fruit()
-            return
-
-        yaw = dt
-        pitch = 2.0 * dt
-        roll = 3.0 * dt
-
-        self.fruit_Rd = Rotz(yaw) @ Roty(pitch) @ Rotx(roll)
 
 
     # Shutdown
@@ -211,22 +190,22 @@ class TrajectoryNode(Node):
         ##############################################################
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
 
+        self.update_fruit()
+
         if self.t <= self.prep_time:
             locked_hands_pd, locked_hands_vd = goto(
                 self.t, self.prep_time,
                 self.task_p0[0], np.zeros((3,))
             )
 
-            qcdot = self.config.ikin_step([locked_hands_pd], [locked_hands_vd], self.dt)
+            self.qc_dot = self.config.ikin_step([locked_hands_pd], [locked_hands_vd], self.dt)
         elif self.t <= self.fruit_time:
             if self.grip_target is None:
                 self.grip_target = self.diff_arm_task.fkin(self.config.q)
 
-            self.update_fruit()
-            
-            # adjust the projected fruitposition to be the target for the wrist by 
+            # adjust the projected fruitposition to be the target for the wrist by
             # subtracting the vector to from the wrist to sword tip
-            wrist_to_tip = self.intercept_Rd @ np.array([0,0,0.5])
+            wrist_to_tip = self.intercept_Rd @ np.array([0, 0, 0.5])
             wrist_pd = self.intercept_pos - wrist_to_tip
 
             dt = self.t - self.curr_fruit_start
@@ -235,16 +214,14 @@ class TrajectoryNode(Node):
                 self.robot_starting_pos, wrist_pd
             )
             # ikin to head to position
-            qcdot = self.config.ikin_step([self.grip_target, hit_fruit_pd], [np.zeros(3), hit_fruit_vd], self.dt)
+            self.qc_dot = self.config.ikin_step([
+                (self.grip_target, np.zeros(3)),
+                (hit_fruit_pd, hit_fruit_vd)
+            ], self.dt)
 
         else:
             self.future.set_result("Trajectory has ended")
             return
-
-        qc = self.config.q
-
-        
-
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
@@ -255,8 +232,8 @@ class TrajectoryNode(Node):
         self.pubjoint.publish(JointState(
             header=header,
             name=self.all_joints,  # CHANGE WHEN NOT ALL JOINTS
-            position=qc.tolist(),
-            velocity=qcdot.tolist()))
+            position=self.config.q.tolist(),
+            velocity=self.qc_dot.tolist()))
 
         for fruit in self.fruits:
             if fruit == self.curr_fruit:
