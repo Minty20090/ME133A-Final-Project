@@ -11,7 +11,7 @@ from asyncio import Future
 from me133a_final_project.configuration import Configuration
 from me133a_final_project.fruit import FruitType, Fruit
 from me133a_final_project.tasks.kin_chain_pos_task import KinChainPosTask
-from me133a_final_project.trajectories import quadratic_pos_spline
+from me133a_final_project.trajectories import quadratic_pos_spline, damped_quadratic_pos_spline
 from me133a_final_project.trajectories.const_trajectory import ConstTrajectory
 from me133a_final_project.trajectories.spline_trajectory import SplineTrajectory
 from me133a_final_project.types import AnyArray
@@ -116,8 +116,8 @@ class TrajectoryNode(Node):
         # Derived tasks
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
 
-        # self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
-        self.tasks: list[Task[int, AnyArray, int]] = [self.sword_task]
+        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
+        # self.tasks: list[Task[int, AnyArray, int]] = [self.sword_task]
 
         # Define the matching initial joint/task positions.
         self.q0 = np.radians(np.zeros(len(self.all_joints)))
@@ -126,6 +126,7 @@ class TrajectoryNode(Node):
         self.task_p0 = self.config.ps
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
+        self.sword_drag_factor = 0 # TODO: why is it not working :(
 
         ##############################################################
         # Setup the logistics of the node:
@@ -170,9 +171,10 @@ class TrajectoryNode(Node):
         print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
-            quadratic_pos_spline,
+            damped_quadratic_pos_spline,
             *self.sword_trajectory.end,
-            self.curr_fruit.p(self.t + fruit_flight_time)
+            self.curr_fruit.p(self.t + fruit_flight_time),
+            self.sword_drag_factor
         )
         print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
 
@@ -202,13 +204,13 @@ class TrajectoryNode(Node):
             self.task_p0[0], np.zeros((3,))
         ) if self.t <= self.prep_time else (np.zeros((3,)), np.zeros((3,)))
 
-        # self.qc_dot = self.config.ikin_step([
-        #     locked_hands_target,
-        #     self.sword_trajectory
-        # ], self.t, self.dt)
         self.qc_dot = self.config.ikin_step([
+            locked_hands_target,
             self.sword_trajectory
         ], self.t, self.dt)
+        # self.qc_dot = self.config.ikin_step([
+        #     self.sword_trajectory
+        # ], self.t, self.dt)
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
