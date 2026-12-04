@@ -108,9 +108,10 @@ class TrajectoryNode(Node):
         self.l_leg_chain = KinematicChain(self, "pelvis", "l_foot", self.l_leg_joints)
         self.r_leg_chain = KinematicChain(self, "pelvis", "r_foot", self.r_leg_joints)
 
-        self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints, damping_gamma=0.06)
-        self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints, damping_gamma=0.06)
-        self.sword_task = KinChainPosTask(self.sword_chain, self.all_joints, damping_gamma=0.06)
+        damping = 0.1
+        self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints, damping_gamma=damping)
+        self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints, damping_gamma=damping)
+        self.sword_task = KinChainPosTask(self.sword_chain, self.all_joints, damping_gamma=damping)
 
         # Derived tasks
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
@@ -157,15 +158,15 @@ class TrajectoryNode(Node):
     def spawn_fruit(self):
         print("SPAWNING NEW FRUIT")
         fruit_type = np.random.choice(list(FruitType))
-        fruit_g = 0.5
+        fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(0, 1.0), np.random.uniform(-1, -0), -0.5])
+        fruit_p0 = np.array([np.random.uniform(0.5, 1), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
-            np.random.uniform(-.5, 0.5),
             np.random.uniform(-0.5, 0.5),
-            np.random.uniform(16, 18) * (fruit_g / 9.81)])
+            np.random.uniform(-0.5, 0.5),
+            np.random.uniform(5, 6)])
         self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0, g=fruit_g)
-        fruit_flight_time = 1.25 * fruit_v0[2] / fruit_g
+        fruit_flight_time = 1.5 * fruit_v0[2] / fruit_g
         print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
