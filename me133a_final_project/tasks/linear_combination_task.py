@@ -30,7 +30,4 @@ class LinearCombinationTask[QDim: int, PT: AnyArray, VDim: int](Task[QDim, PT, V
         )
 
     def err_fun(self, d: PT, c: PT) -> Vec[VDim]:
-        return sum(
-            sub_task.err_fun(d, c) * weight
-            for sub_task, weight in zip(self.sub_tasks, self.weights)
-        )
+        return self.sub_tasks[0].err_fun(d, c)
