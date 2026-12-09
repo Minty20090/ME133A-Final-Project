@@ -117,7 +117,6 @@ class TrajectoryNode(Node):
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
 
         self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task]
-        # self.tasks: list[Task[int, AnyArray, int]] = [self.sword_task]
 
         # Define the matching initial joint/task positions.
         self.q0 = np.radians(np.zeros(len(self.all_joints)))
@@ -208,9 +207,6 @@ class TrajectoryNode(Node):
             locked_hands_target,
             self.sword_trajectory
         ], self.t, self.dt)
-        # self.qc_dot = self.config.ikin_step([
-        #     self.sword_trajectory
-        # ], self.t, self.dt)
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
