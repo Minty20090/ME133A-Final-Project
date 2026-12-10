@@ -125,7 +125,7 @@ class TrajectoryNode(Node):
         self.task_p0 = self.config.ps
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
-        self.sword_drag_factor = 0 # TODO: why is it not working :(
+        self.sword_drag_factor = .5 # TODO: why is it not working :(
 
         ##############################################################
         # Setup the logistics of the node:
