@@ -122,8 +122,10 @@ class TrajectoryNode(Node):
         for name in self.all_joints:
             self.q_lower.append((joint_limits[name][0]))
             self.q_upper.append((joint_limits[name][1]))
+            print(name, joint_limits[name][0],joint_limits[name][1])
         
-        self.q_mid = (np.array(self.q_lower) + np.array(self.q_upper)) / 2					 
+        self.q_mid = (np.array(self.q_lower) + np.array(self.q_upper)) / 2	
+        		 
         self.n_upper_joints = len(set(self.l_arm_joints + self.r_arm_joints))
 
         self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
@@ -196,7 +198,7 @@ class TrajectoryNode(Node):
         fruit_type = np.random.choice(list(FruitType))
         fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(.75, 1.35), np.random.uniform(-0.5, 0.5), -0.5])
+        fruit_p0 = np.array([np.random.uniform(.5, 1), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(-0.5, 0.5),
