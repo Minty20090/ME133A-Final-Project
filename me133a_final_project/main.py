@@ -54,7 +54,7 @@ class TrajectoryNode(Node):
         ##############################################################
         # INITIALIZE YOUR TRAJECTORY DATA!
 
-        self.prep_time = 2
+        self.prep_time = 4
 
         # Define the list of joint names MATCHING THE JOINT NAMES IN THE URDF!
 
@@ -102,31 +102,32 @@ class TrajectoryNode(Node):
             "r_leg_akx",
         ]
 
+        self.back_joints = ["back_bkx", "back_bky", "back_bkz"]
+
         self.all_joints = list(dict.fromkeys(
             self.l_arm_joints + self.r_arm_joints + self.l_leg_joints + self.r_leg_joints +
-            ["back_bkx", "back_bky", "back_bkz"]
+            self.back_joints
         ))
+
+        upper_joints = set(self.l_arm_joints + self.r_arm_joints + self.back_joints)
+        self.mask_upper_joint = np.array([int(joint in upper_joints) for joint in self.all_joints])
 
         # Extract Joint Limits from URDF
         urdf_path = os.path.join(pkgdir('me133a_final_project'), 'urdf', 'atlas_v5.urdf')
         etree = ET.parse(urdf_path)
         tree_root = etree.getroot()
-        joint_limits = {}
-        for joint in tree_root.findall('joint'):
-            if joint.find('limit') is not None:
-                lim = joint.find('limit')
-                joint_limits[joint.get('name')] = [float(lim.get('lower')), float(lim.get('upper'))]
+        joint_limits = {
+            joint.get('name'): (float(lim.get('lower')), float(lim.get('upper')))
+            for joint in tree_root.findall('joint')
+            if (lim := joint.find('limit')) is not None
+        }
 
-        self.q_lower = []
-        self.q_upper = []
-        for name in self.all_joints:
-            self.q_lower.append((joint_limits[name][0]))
-            self.q_upper.append((joint_limits[name][1]))
-            print(name, joint_limits[name][0], joint_limits[name][1])
+        self.q_lower = np.array([joint_limits[name][0] for name in self.all_joints])
+        self.q_upper = np.array([joint_limits[name][1] for name in self.all_joints])
 
-        self.q_mid = (np.array(self.q_lower) + np.array(self.q_upper)) / 2
-
-        self.n_upper_joints = len(set(self.l_arm_joints + self.r_arm_joints))
+        self.q_range = np.abs(self.q_upper - self.q_lower)
+        self.q_mid = (self.q_lower + self.q_upper) / 2
+        self.q_center_target = (self.q_mid / self.q_range) * self.mask_upper_joint
 
         self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
         self.r_arm_chain = KinematicChain(self, "pelvis", "r_hand", self.r_arm_joints)
@@ -134,7 +135,7 @@ class TrajectoryNode(Node):
         self.l_leg_chain = KinematicChain(self, "pelvis", "l_foot", self.l_leg_joints)
         self.r_leg_chain = KinematicChain(self, "pelvis", "r_foot", self.r_leg_joints)
 
-        damping = 0.01
+        damping = 0.001
         self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints,
                                               damping_gamma=damping)
         self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints,
@@ -144,12 +145,14 @@ class TrajectoryNode(Node):
         # Derived tasks
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
 
-        # 17 cuts
-        centering_jac = np.eye(self.n_upper_joints, len(self.all_joints))
-        self.joint_center_task = LinearTask(centering_jac, e_step_scale=1.0)
+        centering_jac = np.diag(1 / self.q_range)
+        self.joint_center_task = LinearTask(centering_jac, e_step_scale=1)
 
-        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task,
-                                                      self.joint_center_task]
+        self.tasks: list[Task[int, AnyArray, int]] = [
+            self.diff_arm_task,
+            self.sword_task,
+            self.joint_center_task
+        ]
 
         # Define the matching initial joint/task positions.
         self.q0 = np.radians(np.zeros(len(self.all_joints)))
@@ -198,11 +201,11 @@ class TrajectoryNode(Node):
         fruit_type = np.random.choice(list(FruitType))
         fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(0.5, 0.75), np.random.uniform(-0.5, 0.5), -0.5])
+        fruit_p0 = np.array([np.random.uniform(0.75, 0.9), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(-0.5, 0.5),
-            np.random.uniform(5, 6)])
+            np.random.uniform(5.5, 6.5)])
         self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0, g=fruit_g)
         self.fruit_hit = False
         fruit_flight_time = 1.5 * fruit_v0[2] / fruit_g
@@ -258,8 +261,10 @@ class TrajectoryNode(Node):
             self.task_p0[0], np.zeros((3,))
         ) if self.t <= self.prep_time else (np.zeros((3,)), np.zeros((3,)))
 
-        # Joint Centering Jacobian
-        joint_center_target = (self.q_mid[:self.n_upper_joints], np.zeros(self.n_upper_joints))
+        joint_center_target = goto(
+            self.t, self.prep_time,
+            self.task_p0[2], self.q_center_target
+        ) if self.t <= self.prep_time else (self.q_center_target, self.q_center_target * 0)
 
         self.qc_dot = self.config.ikin_step([
             locked_hands_target,
