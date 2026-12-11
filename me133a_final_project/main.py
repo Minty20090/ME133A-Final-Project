@@ -132,7 +132,7 @@ class TrajectoryNode(Node):
         self.l_leg_chain = KinematicChain(self, "pelvis", "l_foot", self.l_leg_joints)
         self.r_leg_chain = KinematicChain(self, "pelvis", "r_foot", self.r_leg_joints)
 
-        damping = 0.1
+        damping = 0.01
         self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints, damping_gamma=damping)
         self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints, damping_gamma=damping)
         self.sword_task = KinChainPosTask(self.sword_chain, self.all_joints, damping_gamma=damping)
@@ -157,8 +157,7 @@ class TrajectoryNode(Node):
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
         
-        self.sword_drag_factor = .2 
-        self.buffer_time = 0.1
+        self.sword_drag_factor = 0.2
 
         ##############################################################
         # Setup the logistics of the node:
@@ -203,8 +202,10 @@ class TrajectoryNode(Node):
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(5, 6)])
         self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0, g=fruit_g)
+        self.fruit_hit = False
         fruit_flight_time = 1.5 * fruit_v0[2] / fruit_g
-        print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
+        self.fruit_ctr += 1
+        # print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
             damped_quadratic_pos_spline,
@@ -212,7 +213,18 @@ class TrajectoryNode(Node):
             self.curr_fruit.p(self.t + fruit_flight_time),
             self.sword_drag_factor
         )
-        print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
+        # print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
+    
+    def check_intercept(self):
+        if self.curr_fruit is None or self.fruit_hit:
+            return
+
+        sword_p = self.sword_task.fkin(self.config.q)
+        fruit_p = self.curr_fruit.p(self.t)
+        if np.linalg.norm(sword_p - fruit_p) <= self.intercept_tolerance:
+            print("HIT")
+            self.fruit_hit_ctr += 1
+            self.fruit_hit = True
 
     def update_fruit(self):
         if self.sword_trajectory.tf <= self.t:
@@ -232,7 +244,12 @@ class TrajectoryNode(Node):
 
         ##############################################################
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
-
+        if self.t > 60:
+            self.future.set_result("Trajectory has ended")
+            print(f"{self.fruit_hit_ctr} / {self.fruit_ctr} = {self.fruit_hit_ctr/self.fruit_ctr 
+                                                               *100} %")
+            return
+        
         self.update_fruit()
 
         locked_hands_target = goto(
@@ -248,6 +265,8 @@ class TrajectoryNode(Node):
             self.sword_trajectory,
             joint_center_target
         ], self.t, self.dt)
+
+        self.check_intercept()
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
