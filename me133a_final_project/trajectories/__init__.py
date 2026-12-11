@@ -23,5 +23,5 @@ def damped_quadratic_pos_spline(t, duration: Real, p0: Vec3, v0: Vec3, pf: Vec3,
     p_quad, v_quad = quadratic_pos_spline(t, duration, p0, v0, pf)
     p_lin, v_lin = linear_pos_spline(t, duration, p0, pf)
     p = p_quad * s + p_lin * (1 - s)
-    v = v_quad * s + v_lin * (1 - s) - damping * s * p_quad - damping * s * p_lin
+    v = v_quad * s + v_lin * (1 - s) - damping * s * p_quad + damping * s * p_lin
     return p, v

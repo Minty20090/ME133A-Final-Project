@@ -125,7 +125,8 @@ class TrajectoryNode(Node):
         self.task_p0 = self.config.ps
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
-        self.sword_drag_factor = .5 # TODO: why is it not working :(
+        self.sword_drag_factor = .2 # TODO: why is it not working :(
+        self.buffer_time = 0.1
 
         ##############################################################
         # Setup the logistics of the node:
@@ -139,6 +140,10 @@ class TrajectoryNode(Node):
         self.tffruitbroad = tf2_ros.TransformBroadcaster(self)
         self.curr_fruit = None
         self.fruit_trajectory = None
+        self.intercept_tolerance = 0.08
+        self.fruit_hit = False
+        self.fruit_ctr = 0
+        self.fruit_hit_ctr = 0
 
         # Wait for a connection to happen.  This isn't necessary, but
         # means we don't start until the rest of the system is ready.
@@ -160,14 +165,16 @@ class TrajectoryNode(Node):
         fruit_type = np.random.choice(list(FruitType))
         fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(0.5, 1), np.random.uniform(-0.5, 0.5), -0.5])
+        fruit_p0 = np.array([np.random.uniform(.75, 1.35), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(5, 6)])
         self.curr_fruit = Fruit(fruit_type, fruit_t0, fruit_p0, fruit_v0, g=fruit_g)
+        self.fruit_hit = False
         fruit_flight_time = 1.5 * fruit_v0[2] / fruit_g
-        print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
+        self.fruit_ctr += 1
+        # print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
             damped_quadratic_pos_spline,
@@ -175,11 +182,22 @@ class TrajectoryNode(Node):
             self.curr_fruit.p(self.t + fruit_flight_time),
             self.sword_drag_factor
         )
-        print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
+        # print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
 
     def update_fruit(self):
-        if self.sword_trajectory.tf <= self.t:
+        if self.sword_trajectory.tf + self.buffer_time <= self.t:
             self.spawn_fruit()
+
+    def check_intercept(self):
+        if self.curr_fruit is None or self.fruit_hit:
+            return
+
+        sword_p = self.sword_task.fkin(self.config.q)
+        fruit_p = self.curr_fruit.p(self.t)
+        if np.linalg.norm(sword_p - fruit_p) <= self.intercept_tolerance:
+            print("HIT")
+            self.fruit_hit_ctr += 1
+            self.fruit_hit = True
 
     # Shutdown
     def shutdown(self):
@@ -195,7 +213,12 @@ class TrajectoryNode(Node):
 
         ##############################################################
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
-
+        if self.t > 60:
+            self.future.set_result("Trajectory has ended")
+            print(f"{self.fruit_hit_ctr} / {self.fruit_ctr} = {self.fruit_hit_ctr/self.fruit_ctr 
+                                                               *100} %")
+            return
+        
         self.update_fruit()
 
         locked_hands_target = goto(
@@ -207,6 +230,8 @@ class TrajectoryNode(Node):
             locked_hands_target,
             self.sword_trajectory
         ], self.t, self.dt)
+
+        self.check_intercept()
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
