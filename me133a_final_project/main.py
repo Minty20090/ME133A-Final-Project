@@ -156,7 +156,9 @@ class TrajectoryNode(Node):
         self.task_p0 = self.config.ps
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
-        self.sword_drag_factor = .5 # TODO: why is it not working :(
+        
+        self.sword_drag_factor = .2 
+        self.buffer_time = 0.1
 
         ##############################################################
         # Setup the logistics of the node:
@@ -170,6 +172,10 @@ class TrajectoryNode(Node):
         self.tffruitbroad = tf2_ros.TransformBroadcaster(self)
         self.curr_fruit = None
         self.fruit_trajectory = None
+        self.intercept_tolerance = 0.08
+        self.fruit_hit = False
+        self.fruit_ctr = 0
+        self.fruit_hit_ctr = 0
 
         # Wait for a connection to happen.  This isn't necessary, but
         # means we don't start until the rest of the system is ready.
@@ -191,7 +197,7 @@ class TrajectoryNode(Node):
         fruit_type = np.random.choice(list(FruitType))
         fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(0.5, 1), np.random.uniform(-0.5, 0.5), -0.5])
+        fruit_p0 = np.array([np.random.uniform(.75, 1.35), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(-0.5, 0.5),
