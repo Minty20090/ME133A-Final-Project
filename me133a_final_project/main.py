@@ -122,10 +122,10 @@ class TrajectoryNode(Node):
         for name in self.all_joints:
             self.q_lower.append((joint_limits[name][0]))
             self.q_upper.append((joint_limits[name][1]))
-            print(name, joint_limits[name][0],joint_limits[name][1])
-        
-        self.q_mid = (np.array(self.q_lower) + np.array(self.q_upper)) / 2	
-        		 
+            print(name, joint_limits[name][0], joint_limits[name][1])
+
+        self.q_mid = (np.array(self.q_lower) + np.array(self.q_upper)) / 2
+
         self.n_upper_joints = len(set(self.l_arm_joints + self.r_arm_joints))
 
         self.l_arm_chain = KinematicChain(self, "pelvis", "l_hand", self.l_arm_joints)
@@ -135,21 +135,21 @@ class TrajectoryNode(Node):
         self.r_leg_chain = KinematicChain(self, "pelvis", "r_foot", self.r_leg_joints)
 
         damping = 0.01
-        self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints, damping_gamma=damping)
-        self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints, damping_gamma=damping)
+        self.l_arm_pos_task = KinChainPosTask(self.l_arm_chain, self.all_joints,
+                                              damping_gamma=damping)
+        self.r_arm_pos_task = KinChainPosTask(self.r_arm_chain, self.all_joints,
+                                              damping_gamma=damping)
         self.sword_task = KinChainPosTask(self.sword_chain, self.all_joints, damping_gamma=damping)
 
         # Derived tasks
         self.diff_arm_task = self.l_arm_pos_task - self.r_arm_pos_task
 
-        	# 17 cuts
+        # 17 cuts
         centering_jac = np.eye(self.n_upper_joints, len(self.all_joints))
-        self.joint_center_task = LinearTask(centering_jac
-                                             #, damping_gamma
-                                             , e_step_scale=1.0
-                                             )
+        self.joint_center_task = LinearTask(centering_jac, e_step_scale=1.0)
 
-        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task, self.joint_center_task]
+        self.tasks: list[Task[int, AnyArray, int]] = [self.diff_arm_task, self.sword_task,
+                                                      self.joint_center_task]
 
         # Define the matching initial joint/task positions.
         self.q0 = np.radians(np.zeros(len(self.all_joints)))
@@ -158,7 +158,7 @@ class TrajectoryNode(Node):
         self.task_p0 = self.config.ps
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
-        
+
         self.sword_drag_factor = 0.2
 
         ##############################################################
@@ -198,7 +198,7 @@ class TrajectoryNode(Node):
         fruit_type = np.random.choice(list(FruitType))
         fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(.5, 1), np.random.uniform(-0.5, 0.5), -0.5])
+        fruit_p0 = np.array([np.random.uniform(0.5, 0.75), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(-0.5, 0.5),
@@ -207,16 +207,15 @@ class TrajectoryNode(Node):
         self.fruit_hit = False
         fruit_flight_time = 1.5 * fruit_v0[2] / fruit_g
         self.fruit_ctr += 1
-        # print(f"\tpd, vd pre: {self.sword_trajectory.compute(self.t)}")
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
             damped_quadratic_pos_spline,
-            *self.sword_trajectory.end,
+            self.sword_task.fkin(self.config.q),
+            self.sword_task.jac_fun(self.config.q) @ self.qc_dot,
             self.curr_fruit.p(self.t + fruit_flight_time),
             self.sword_drag_factor
         )
-        # print(f"\tpd, vd post: {self.sword_trajectory.compute(self.t)}")
-    
+
     def check_intercept(self):
         if self.curr_fruit is None or self.fruit_hit:
             return
@@ -248,10 +247,10 @@ class TrajectoryNode(Node):
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
         if self.t > 60:
             self.future.set_result("Trajectory has ended")
-            print(f"{self.fruit_hit_ctr} / {self.fruit_ctr} = {self.fruit_hit_ctr/self.fruit_ctr 
-                                                               *100} %")
+            print(f"{self.fruit_hit_ctr} / {self.fruit_ctr} = {self.fruit_hit_ctr / self.fruit_ctr
+                                                               * 100} %")
             return
-        
+
         self.update_fruit()
 
         locked_hands_target = goto(
@@ -259,7 +258,7 @@ class TrajectoryNode(Node):
             self.task_p0[0], np.zeros((3,))
         ) if self.t <= self.prep_time else (np.zeros((3,)), np.zeros((3,)))
 
-         # Joint Centering Jacobian
+        # Joint Centering Jacobian
         joint_center_target = (self.q_mid[:self.n_upper_joints], np.zeros(self.n_upper_joints))
 
         self.qc_dot = self.config.ikin_step([
