@@ -162,7 +162,7 @@ class TrajectoryNode(Node):
         self.sword_trajectory = ConstTrajectory(
             0, self.prep_time, self.sword_task.fkin(self.config.q), 3)
 
-        self.sword_drag_factor = 0.2
+        self.sword_drag_factor = .2
 
         ##############################################################
         # Setup the logistics of the node:
@@ -210,12 +210,15 @@ class TrajectoryNode(Node):
         self.fruit_hit = False
         fruit_flight_time = 1.5 * fruit_v0[2] / fruit_g
         self.fruit_ctr += 1
+        pos = self.curr_fruit.p(self.t + fruit_flight_time)
+        for i in range(len(pos)):
+            pos[i] = min(max(pos[i], -2), 2)
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
             damped_quadratic_pos_spline,
             self.sword_task.fkin(self.config.q),
             self.sword_task.jac_fun(self.config.q) @ self.qc_dot,
-            self.curr_fruit.p(self.t + fruit_flight_time),
+            pos,
             self.sword_drag_factor
         )
 

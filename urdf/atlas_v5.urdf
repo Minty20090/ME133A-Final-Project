@@ -513,7 +513,7 @@
     <parent link="ltorso"/>
     <child link="mtorso"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="445" lower="-0.219388" upper="0.538783" velocity="9"/>
+    <limit effort="445" lower="-0.4" upper="0.15" velocity="9"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-10.2194" soft_upper_limit="10.5388"/>
   </joint>
   <joint name="back_bkz" type="revolute">
@@ -522,7 +522,7 @@
     <parent link="pelvis"/>
     <child link="ltorso"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="106" lower="-0.663225" upper="0.663225" velocity="12"/>
+    <limit effort="106" lower="0.15" upper="0.663225" velocity="12"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-10.6632" soft_upper_limit="10.6632"/>
   </joint>
   <joint name="l_arm_elx" type="revolute">
@@ -657,7 +657,7 @@
     <parent link="r_uarm"/>
     <child link="r_larm"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="112" lower="-2.35619" upper="0" velocity="12"/>
+    <limit effort="112" lower="-2.35619" upper="-1.6" velocity="12"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-12.3562" soft_upper_limit="10"/>
   </joint>
   <joint name="r_arm_ely" type="revolute">
@@ -666,7 +666,7 @@
     <parent link="r_scap"/>
     <child link="r_uarm"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="63" lower="0" upper="3.14159" velocity="12"/>
+    <limit effort="63" lower="1.6" upper="3.14159" velocity="12"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-10" soft_upper_limit="13.1416"/>
   </joint>
   <joint name="r_arm_shx" type="revolute">
@@ -675,7 +675,7 @@
     <parent link="r_clav"/>
     <child link="r_scap"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="99" lower="-1.5708" upper="1.5708" velocity="12"/>
+    <limit effort="99" lower="0" upper="1.5708" velocity="12"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-11.5708" soft_upper_limit="11.5708"/>
   </joint>
   <joint name="r_arm_shz" type="revolute">
@@ -684,7 +684,7 @@
     <parent link="utorso"/>
     <child link="r_clav"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="87" lower="-0.785398" upper="1.5708" velocity="12"/>
+    <limit effort="87" lower="0.4" upper="1.5708" velocity="12"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-10.7854" soft_upper_limit="11.5708"/>
   </joint>
   <joint name="r_arm_wrx" type="revolute">
@@ -693,7 +693,7 @@
     <parent link="r_ufarm"/>
     <child link="r_lfarm"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="25" lower="-1.7628" upper="1.7628" velocity="10"/>
+    <limit effort="25" lower="-1.7628" upper="0" velocity="10"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-11.7628" soft_upper_limit="11.7628"/>
   </joint>
   <joint name="r_arm_wry" type="revolute">
@@ -702,7 +702,7 @@
     <parent link="r_larm"/>
     <child link="r_ufarm"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="25" lower="-3.011" upper="3.011" velocity="10"/>
+    <limit effort="25" lower="-1.5" upper="1.5" velocity="10"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-13.011" soft_upper_limit="13.011"/>
   </joint>
   <joint name="r_arm_wry2" type="revolute">
@@ -711,7 +711,7 @@
     <parent link="r_lfarm"/>
     <child link="r_hand"/>
     <dynamics damping="0.1" friction="0"/>
-    <limit effort="25" lower="-2.9671" upper="2.9671" velocity="10"/>
+    <limit effort="25" lower="-1.5" upper="1.5" velocity="10"/>
     <safety_controller k_position="100" k_velocity="100" soft_lower_limit="-12.9671" soft_upper_limit="12.9671"/>
   </joint>
   <joint name="r_leg_akx" type="revolute">
