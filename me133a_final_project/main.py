@@ -196,12 +196,12 @@ class TrajectoryNode(Node):
         self.get_logger().info("Running with dt of %f seconds (%fHz)" %
                                (self.dt, 1 / self.dt))
 
-    def spawn_fruit(self):
+    def spawn_fruit(self, sword_start=None):
         print("SPAWNING NEW FRUIT")
         fruit_type = np.random.choice(list(FruitType))
         fruit_g = 9.81
         fruit_t0 = self.t
-        fruit_p0 = np.array([np.random.uniform(0.75, 0.9), np.random.uniform(-0.5, 0.5), -0.5])
+        fruit_p0 = np.array([np.random.uniform(0.75,.9), np.random.uniform(-0.5, 0.5), -0.5])
         fruit_v0 = np.array([
             np.random.uniform(-0.5, 0.5),
             np.random.uniform(-0.5, 0.5),
@@ -213,11 +213,14 @@ class TrajectoryNode(Node):
         pos = self.curr_fruit.p(self.t + fruit_flight_time)
         for i in range(len(pos)):
             pos[i] = min(max(pos[i], -2), 2)
+
+        start_pos = self.sword_task.fkin(self.config.q) if sword_start is None else sword_start[0]
+        start_vel = self.sword_task.jac_fun(self.config.q) @ self.qc_dot if sword_start is None else sword_start[1]
         self.sword_trajectory = SplineTrajectory(
             self.t, fruit_flight_time,
             damped_quadratic_pos_spline,
-            self.sword_task.fkin(self.config.q),
-            self.sword_task.jac_fun(self.config.q) @ self.qc_dot,
+            start_pos,
+            start_vel,
             pos,
             self.sword_drag_factor
         )
@@ -235,7 +238,8 @@ class TrajectoryNode(Node):
 
     def update_fruit(self):
         if self.sword_trajectory.tf <= self.t:
-            self.spawn_fruit()
+            sword_p, sword_v = self.sword_trajectory.compute(self.t)
+            self.spawn_fruit((sword_p, sword_v))
 
     # Shutdown
     def shutdown(self):
